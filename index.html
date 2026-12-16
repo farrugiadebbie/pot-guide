@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pot Guide</title>
+<meta name="description" content="Pressure cook and air fry settings for the Instant Pot Duo Crisp with Ultimate Lid.">
+<meta name="theme-color" content="#b4321e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pot Guide">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1 id="title">Pressure cook</h1>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search foods…" autocomplete="off" aria-label="Search foods">
+  </div>
+  <div id="chips" class="chips" role="tablist" aria-label="Categories"></div>
+</header>
+
+<main id="main">
+  <section id="view-list">
+    <ul id="list" class="list"></ul>
+    <div id="ask" class="ask"></div>
+  </section>
+
+  <section id="view-compare" hidden>
+    <div class="compare-head">
+      <button class="link" id="back">‹ Back</button>
+      <button class="link danger" id="clear">Clear all</button>
+    </div>
+    <div id="compare"></div>
+  </section>
+
+  <section id="view-settings" hidden>
+    <div class="panel">
+      <h2>Look up new foods</h2>
+      <p>To ask for a food that isn't in the guide, the app asks Claude. Paste your Anthropic API key below. It's saved only on this phone and sent only to Anthropic.</p>
+      <p class="small">Get a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (needs a Console account with credit). Each lookup costs about 1p.</p>
+      <label for="key">Anthropic API key</label>
+      <input id="key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
+      <div class="row">
+        <button class="btn" id="saveKey">Save key</button>
+        <button class="btn ghost" id="removeKey">Remove</button>
+      </div>
+      <p id="keyStatus" class="small"></p>
+    </div>
+    <div class="panel">
+      <h2>Your saved foods</h2>
+      <div id="saved"></div>
+    </div>
+    <div class="panel">
+      <h2>Good to know</h2>
+      <ul class="tips">
+        <li>Pressure times are minutes at HIGH pressure once the pot is up to pressure. Allow 5–15 min to build pressure plus release time.</li>
+        <li>Minimum liquid: 375 ml for the 6.5 L pot, 500 ml for the 8 L pot. Never fill above 2/3 (½ for beans, grains and oats).</li>
+        <li>Natural release for meat, stock, beans and grains. Quick release for vegetables, seafood and eggs.</li>
+        <li>Frozen meat: add about 50% to the pressure time.</li>
+        <li>Air frying: use the inner pot with the basket, one layer, turn or shake half way.</li>
+        <li>Safe internal temps: poultry 74°C, mince and egg dishes 71°C, whole cuts and fish 63°C (rest 3 min).</li>
+      </ul>
+      <p class="small">Sources: Instant Pot cooking time tables, Instant Pot air fryer timetable (Duo Crisp), USDA safe temperatures, UK Food Standards Agency. Foods you add with Claude are marked AI-suggested.</p>
+    </div>
+  </section>
+</main>
+
+<button id="compareBtn" class="fab" hidden>Compare <span id="count">0</span></button>
+
+<nav class="tabs" aria-label="Sections">
+  <button data-tab="pressure" class="on"><span class="ico">⏲</span>Pressure</button>
+  <button data-tab="airfry"><span class="ico">♨</span>Air fry</button>
+  <button data-tab="settings"><span class="ico">⚙</span>Settings</button>
+</nav>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="data.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
