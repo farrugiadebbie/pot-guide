@@ -54,8 +54,13 @@
       <p id="keyStatus" class="small"></p>
     </div>
     <div class="panel">
-      <h2>Your saved foods</h2>
+      <h2>Your foods &amp; changes</h2>
+      <p class="small">Foods you've added, saved from Claude or edited. Everything is stored on this phone only.</p>
       <div id="saved"></div>
+      <div class="row">
+        <button class="btn ghost" id="addOwnP">＋ Pressure food</button>
+        <button class="btn ghost" id="addOwnA">＋ Air fry food</button>
+      </div>
     </div>
     <div class="panel">
       <h2>Good to know</h2>
@@ -82,6 +87,10 @@
   <button data-tab="airfry"><span class="ico" aria-hidden="true">🍟</span>Air fry</button>
   <button data-tab="settings"><span class="ico" aria-hidden="true">⚙️</span>Settings</button>
 </nav>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Edit food" id="sheetBody"></div>
+</div>
 
 <div id="toast" class="toast" hidden></div>
 

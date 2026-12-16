@@ -129,3 +129,30 @@ a { color: var(--accent-deep); font-weight: 700; }
 
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(150px + env(safe-area-inset-bottom)); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 999px; z-index: 10; font-size: 14px; font-weight: 800; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* edit / add */
+.card-actions { padding: 0 12px 12px; display: flex; justify-content: flex-end; }
+.small-btn { padding: 7px 14px; font-size: 14px; }
+.badge.mine { background: var(--mint); }
+.badge.edited { background: var(--butter); }
+.add-row { text-align: center; }
+.add-row .small { margin: 8px 0 0; }
+.row-actions { display: flex; gap: 14px; flex: none; }
+body.locked { overflow: hidden; }
+.sheet { position: fixed; inset: 0; z-index: 20; background: rgba(74, 53, 64, .45); display: flex; align-items: flex-end; justify-content: center; animation: fade .2s ease; }
+.sheet-panel { background: var(--card); width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; border-radius: 28px 28px 0 0;
+  padding: 18px 18px calc(20px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0,0,0,.2); animation: rise .25s ease; }
+.sheet-panel::before { content: ""; display: block; width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: -6px auto 12px; }
+.sheet-panel h2 { margin: 0 0 6px; font-size: 20px; font-weight: 900; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.f { display: block; margin-top: 12px; }
+.f > span { display: block; font-size: 14px; font-weight: 800; color: var(--muted); margin-bottom: 4px; }
+.f input, .f select, .f textarea { width: 100%; padding: 11px 14px; border: 2px solid var(--line); border-radius: 14px; background: var(--bg); font-size: 16px; outline: none; }
+.f input:focus, .f select:focus, .f textarea:focus { border-color: var(--accent); }
+.f textarea { resize: vertical; }
+.opt-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.opt-row input { width: auto; flex: 1; min-width: 0; }
+.opt-row .opt-label { flex: 1.3; }
+.opt-row span { color: var(--muted); font-weight: 700; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--ink); margin-top: 4px; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); }

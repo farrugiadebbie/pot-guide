@@ -15,15 +15,29 @@ const state = {
   open: new Set(),
   selected: store.get("ipSelected", []),        // keys of pressure foods picked for comparison
   cmp: store.get("ipCmp", {}),                    // key -> { opt, grams }
-  custom: store.get("ipCustom", { pressure: [], airfry: [] }),
+  custom: store.get("ipCustom", { pressure: [], airfry: [] }),   // foods saved from Claude or added by hand
+  edits: store.get("ipEdits", { pressure: {}, airfry: {} }),     // your changes to built-in foods, by original name
   view: "list",
   asking: false,
   aiResult: null,
   aiError: "",
+  editing: null,                                                 // { tab, key } while the edit form is open
 };
 
-const keyOf = (it) => (it.ai ? "ai:" : "") + it.name;
-const items = (tab) => (tab === "pressure" ? [...PRESSURE, ...state.custom.pressure] : [...AIRFRY, ...state.custom.airfry]);
+// Every food has a stable key: built-ins use their original name, your own foods an id.
+for (const tab of ["pressure", "airfry"]) for (const it of state.custom[tab]) if (!it.id) it.id = (it.ai ? "ai:" : "c:") + it.name;
+
+const BUILTIN = { pressure: PRESSURE, airfry: AIRFRY };
+const keyOf = (it) => it.id || it.name;
+const items = (tab) => [
+  ...BUILTIN[tab].map((b) => (state.edits[tab][b.name] ? { ...state.edits[tab][b.name], id: b.name, edited: true } : b)),
+  ...state.custom[tab],
+];
+const findItem = (tab, key) => items(tab).find((i) => keyOf(i) === key);
+const isBuiltin = (tab, key) => BUILTIN[tab].some((b) => b.name === key);
+const saveCustom = () => store.set("ipCustom", state.custom);
+const saveEdits = () => store.set("ipEdits", state.edits);
+const badges = (it) => (it.ai ? `<span class="badge">AI</span>` : "") + (it.mine ? `<span class="badge mine">Mine</span>` : "") + (it.edited ? `<span class="badge edited">Edited</span>` : "");
 
 const EMOJI = { Poultry: "🍗", Beef: "🥩", Pork: "🥓", Lamb: "🐑", Eggs: "🥚", "Rice & grains": "🍚", "Beans & lentils": "🫘",
   Vegetables: "🥕", Seafood: "🦐", Meat: "🍖", Potatoes: "🥔", "Snacks & bakes": "🧁" };
@@ -66,7 +80,8 @@ function cardHTML(it, tab) {
   const k = keyOf(it);
   const open = state.open.has(tab + k);
   const sel = tab === "pressure" && state.selected.includes(k);
-  const badge = it.ai ? `<span class="badge">AI</span>` : "";
+  const badge = badges(it);
+  const editable = !(state.aiResult && state.aiResult.item === it);
   const sum = tab === "pressure"
     ? `<span class="big">${esc(shortTime(it))}</span> · ${esc(it.release)}`
     : `${esc(it.prog)} · <span class="big">${esc(it.c)}°C</span> · <span class="big">${esc(it.time)}</span>`;
@@ -78,7 +93,7 @@ function cardHTML(it, tab) {
       <button class="card-main" data-open="${esc(tab + k)}" aria-expanded="${open}">
         <div class="name">${esc(it.name)}${badge}</div><div class="sum">${sum}</div>
       </button>${pick}
-    </div>${open ? detailsHTML(it, tab) : ""}</li>`;
+    </div>${open ? detailsHTML(it, tab) + (editable ? `<div class="card-actions"><button class="btn small-btn ghost" data-edit="${esc(k)}">✏️ Edit</button></div>` : "") : ""}</li>`;
 }
 
 function renderList() {
@@ -93,8 +108,9 @@ function renderAsk(q, count) {
   const label = state.tab === "pressure" ? "pressure cook" : "air fry";
   let html = "";
   if (q) {
-    html = `<div class="ask-box"><p>${count ? "Not the one you want?" : "Not in the guide yet."} Ask Claude for ${label} settings for “${esc(state.q.trim())}”.</p>
-      <button class="btn" id="askBtn" ${state.asking ? "disabled" : ""}>${state.asking ? "Looking up…" : "Ask Claude"}</button>`;
+    html = `<div class="ask-box"><p>${count ? "Not the one you want?" : "Not in the guide yet."} Ask Claude for ${label} settings for “${esc(state.q.trim())}”, or add it yourself.</p>
+      <div class="row"><button class="btn" id="askBtn" ${state.asking ? "disabled" : ""}>${state.asking ? "Looking up…" : "Ask Claude"}</button>
+      <button class="btn ghost" id="addOwn">✏️ Add it myself</button></div>`;
     if (state.aiError) html += `<p class="err">${esc(state.aiError)}</p>`;
     if (state.aiResult && state.aiResult.tab === state.tab) {
       const r = state.aiResult.item;
@@ -104,7 +120,8 @@ function renderAsk(q, count) {
     }
     html += `</div>`;
   } else {
-    html = `<p class="small" style="text-align:center">Can't find a food? Type it in the search box and ask Claude.</p>`;
+    html = `<div class="add-row"><button class="btn ghost" id="addOwn">＋ Add your own food</button>
+      <p class="small">Or type a food in the search box and ask Claude.</p></div>`;
   }
   el.innerHTML = html;
 }
@@ -178,7 +195,7 @@ function renderCompare() {
     const weight = it.per450
       ? `<label>Weight <input type="number" inputmode="numeric" min="100" step="50" value="${grams}" data-grams="${esc(k)}"> g</label>` : "";
     return `<div class="cmp-card">
-      <div class="cmp-top"><div class="name"><span class="bubble sm ${tint(it.cat)}" aria-hidden="true">${emoji(it.cat)}</span>${esc(it.name)}${it.ai ? `<span class="badge">AI</span>` : ""}</div>
+      <div class="cmp-top"><div class="name"><span class="bubble sm ${tint(it.cat)}" aria-hidden="true">${emoji(it.cat)}</span>${esc(it.name)}${badges(it)}</div>
       <div class="cmp-time">${lo === hi ? hi : lo + "–" + hi} min${pressureOf(it) !== "High" ? `<small>${pressureOf(it) === "Steam" ? "Steam" : "LOW"}</small>` : ""}</div></div>
       ${optSel || weight ? `<div class="cmp-ctrl">${optSel}${weight}</div>` : ""}
       ${detailsHTML(it, "pressure")}
@@ -195,10 +212,150 @@ function renderCompare() {
 function renderSettings() {
   const key = store.get("ipKey", "");
   $("#keyStatus").textContent = key ? "A key is saved on this phone." : "No key saved yet.";
-  const rows = [...state.custom.pressure.map((i) => ["pressure", i]), ...state.custom.airfry.map((i) => ["airfry", i])];
-  $("#saved").innerHTML = rows.length
-    ? rows.map(([t, i]) => `<div class="saved-row"><span>${esc(i.name)} <span class="small">· ${t === "pressure" ? "Pressure" : "Air fry"}</span></span><button class="link danger" data-del="${t}|${esc(i.name)}">Delete</button></div>`).join("")
-    : `<p class="small">Foods you save from Claude appear here.</p>`;
+  const rows = [];
+  for (const tab of ["pressure", "airfry"]) {
+    const where = tab === "pressure" ? "Pressure" : "Air fry";
+    for (const it of items(tab)) {
+      if (!it.edited && !it.ai && !it.mine) continue;
+      const k = keyOf(it);
+      const action = isBuiltin(tab, k)
+        ? `<button class="link danger" data-reset="${tab}|${esc(k)}">Reset</button>`
+        : `<button class="link danger" data-del="${tab}|${esc(k)}">Delete</button>`;
+      rows.push(`<div class="saved-row"><span>${esc(it.name)}${badges(it)} <span class="small">· ${where}</span></span>
+        <span class="row-actions"><button class="link" data-edit="${esc(k)}" data-edit-tab="${tab}">Edit</button>${action}</span></div>`);
+    }
+  }
+  $("#saved").innerHTML = rows.join("") || `<p class="small">Foods you add, save from Claude or change appear here.</p>`;
+}
+
+/* ---------- edit / add form ---------- */
+
+const PROGRAMS = ["Air Fry", "Roast", "Bake", "Broil", "Dehydrate"];
+const field = (label, html) => `<label class="f"><span>${label}</span>${html}</label>`;
+const input = (name, value, attrs = "") => `<input name="${name}" value="${esc(value)}" ${attrs}>`;
+const select = (name, options, value) => `<select name="${name}">${options.map(([v, l]) => `<option value="${esc(v)}"${v === value ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+
+function openEditor(tab, key, prefillName = "") {
+  const it = key ? findItem(tab, key) : null;
+  if (key && !it) return;
+  state.editing = { tab, key };
+  const cats = [...new Set(items(tab).map((i) => i.cat))];
+  const d = it || (tab === "pressure"
+    ? { name: prefillName, cat: "", pressure: "High", opts: [{ label: "", min: "", max: "" }], per450: false, release: "", liquid: "", temp: "", notes: "" }
+    : { name: prefillName, cat: "", prog: "Air Fry", c: 180, time: "", turn: "", temp: "", notes: "" });
+
+  let body = field("Name", input("name", d.name, 'required maxlength="80" autocomplete="off"'))
+    + field("Category", input("cat", d.cat, 'list="catList" maxlength="40" placeholder="e.g. Vegetables" autocomplete="off"'))
+    + `<datalist id="catList">${cats.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>`;
+
+  if (tab === "pressure") {
+    const opts = d.opts && d.opts.length ? d.opts : [{ label: "", min: "", max: "" }];
+    const many = opts.length > 1;
+    body += field("Setting", select("pressure", [["High", "HIGH pressure"], ["Low", "LOW pressure"], ["Steam", "Steam program"]], d.pressure || "High"))
+      + `<div class="f"><span>Cook time (minutes)</span>${opts.map((o, i) => `<div class="opt-row">
+          ${many ? input(`optLabel${i}`, o.label, 'class="opt-label" maxlength="20" aria-label="Type"') : `<input type="hidden" name="optLabel${i}" value="${esc(o.label)}">`}
+          ${input(`optMin${i}`, o.min, 'type="number" inputmode="numeric" min="0" max="600" placeholder="from" aria-label="From minutes"')}
+          <span>to</span>
+          ${input(`optMax${i}`, o.max, 'type="number" inputmode="numeric" min="0" max="600" placeholder="to" aria-label="To minutes"')}</div>`).join("")}
+          <input type="hidden" name="optCount" value="${opts.length}">
+          <label class="check"><input type="checkbox" name="per450"${d.per450 ? " checked" : ""}> Time is per 450 g of meat</label></div>`
+      + field("Release", input("release", d.release, 'maxlength="60" placeholder="e.g. Natural 10 min, or Quick"'))
+      + field("Liquid", input("liquid", d.liquid, 'maxlength="60" placeholder="e.g. 250 ml water, on trivet"'));
+  } else {
+    body += field("Program", select("prog", PROGRAMS.map((p) => [p, p]), d.prog))
+      + field("Temperature (°C)", input("c", d.c, 'type="number" inputmode="numeric" min="40" max="205" required'))
+      + field("Time", input("time", d.time, 'maxlength="30" placeholder="e.g. 10–12 min" required'))
+      + field("Turn / shake", input("turn", d.turn, 'maxlength="40" placeholder="e.g. Turn half way"'));
+  }
+  body += field("Safe internal temp", input("temp", d.temp, 'maxlength="40" placeholder="e.g. 74°C"'))
+    + field("Notes", `<textarea name="notes" rows="3" maxlength="400">${esc(d.notes)}</textarea>`);
+
+  const builtin = key && isBuiltin(tab, key);
+  const extra = !key ? "" : builtin
+    ? (it.edited ? `<button type="button" class="link danger" id="resetItem">Reset to original</button>` : "")
+    : `<button type="button" class="link danger" id="deleteItem">Delete this food</button>`;
+  const where = tab === "pressure" ? "pressure cook" : "air fry";
+
+  $("#sheetBody").innerHTML = `<h2>${key ? "Edit " + where + " settings" : "Add a food to " + where}</h2>
+    ${builtin ? `<p class="small">Your changes are saved on this phone. You can reset to the original settings any time.</p>` : ""}
+    <form id="editForm" novalidate>${body}
+      <p id="formErr" class="err" hidden></p>
+      <div class="row"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" id="cancelEdit">Cancel</button></div>
+      ${extra ? `<div class="row">${extra}</div>` : ""}
+    </form>`;
+  $("#sheet").hidden = false;
+  document.body.classList.add("locked");
+  const first = $("#editForm [name=name]");
+  if (!key) first.focus();
+}
+
+function closeEditor() {
+  state.editing = null;
+  $("#sheet").hidden = true;
+  document.body.classList.remove("locked");
+}
+
+function readForm(tab, old) {
+  const f = new FormData($("#editForm"));
+  const s = (n) => String(f.get(n) ?? "").trim();
+  const name = s("name");
+  if (!name) return { error: "Give the food a name." };
+  const base = { name, cat: s("cat") || "Other", temp: s("temp") || "—", notes: s("notes") };
+  if (tab === "pressure") {
+    const opts = [];
+    for (let i = 0; i < Number(f.get("optCount")); i++) {
+      if (s(`optMin${i}`) === "" && s(`optMax${i}`) === "") continue;
+      let min = Number(s(`optMin${i}`) || s(`optMax${i}`)), max = Number(s(`optMax${i}`) || s(`optMin${i}`));
+      if (!Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max > 600) return { error: "Cook times must be numbers of minutes." };
+      if (min > max) [min, max] = [max, min];
+      opts.push({ label: s(`optLabel${i}`), min: Math.round(min), max: Math.round(max) });
+    }
+    return { item: { ...base, pressure: s("pressure") || "High", opts, per450: f.get("per450") === "on",
+      timeText: opts.length ? undefined : (old?.timeText || "—"), release: s("release") || "—", liquid: s("liquid") || "—" } };
+  }
+  const c = Number(s("c"));
+  if (!Number.isFinite(c) || c < 40 || c > 205) return { error: "Temperature must be between 40 and 205°C (the Duo Crisp's range)." };
+  if (!s("time")) return { error: "Add a cook time, e.g. 10–12 min." };
+  return { item: { ...base, prog: PROGRAMS.includes(s("prog")) ? s("prog") : "Air Fry", c: Math.round(c), time: s("time"), turn: s("turn") || "—" } };
+}
+
+function saveEditor() {
+  const { tab, key } = state.editing;
+  const old = key ? findItem(tab, key) : null;
+  const { item, error } = readForm(tab, old);
+  if (error) { const e = $("#formErr"); e.textContent = error; e.hidden = false; return; }
+  if (key && isBuiltin(tab, key)) {
+    state.edits[tab][key] = { ...item, source: BUILTIN[tab].find((b) => b.name === key).source };
+    saveEdits();
+  } else if (key) {
+    state.custom[tab] = state.custom[tab].map((c) => (c.id === key ? { ...c, ...item, edited: c.ai ? true : c.edited } : c));
+    saveCustom();
+  } else {
+    const id = "c:" + Date.now().toString(36);
+    state.custom[tab].push({ ...item, id, mine: true, source: "Added by you" });
+    saveCustom();
+    state.open.add(tab + id);
+    state.cat = "All"; state.q = ""; $("#q").value = "";
+  }
+  closeEditor(); render(); toast(key ? "Changes saved" : "Food added");
+}
+
+function deleteFood(tab, key) {
+  const it = findItem(tab, key);
+  if (!it || !confirm(`Delete “${it.name}” from your guide?`)) return false;
+  state.custom[tab] = state.custom[tab].filter((c) => c.id !== key);
+  state.selected = state.selected.filter((k) => k !== key);
+  saveCustom(); store.set("ipSelected", state.selected);
+  toast("Deleted");
+  return true;
+}
+
+function resetFood(tab, key) {
+  const it = findItem(tab, key);
+  if (!it || !confirm(`Reset “${it.name}” to the original settings? Your changes will be lost.`)) return false;
+  delete state.edits[tab][key];
+  saveEdits(); toast("Reset to original");
+  return true;
 }
 
 /* ---------- render ---------- */
@@ -318,7 +475,8 @@ async function askClaude() {
 
 function saveAi() {
   const { tab, item } = state.aiResult;
-  const list = state.custom[tab].filter((i) => i.name !== item.name);
+  item.id = "ai:" + item.name;
+  const list = state.custom[tab].filter((i) => i.id !== item.id);
   list.push(item);
   state.custom[tab] = list;
   store.set("ipCustom", state.custom);
@@ -335,14 +493,16 @@ document.addEventListener("click", (e) => {
   if (t.dataset.cat) { state.cat = t.dataset.cat; render(); return; }
   if (t.dataset.open) { const k = t.dataset.open; state.open.has(k) ? state.open.delete(k) : state.open.add(k); render(); return; }
   if (t.dataset.pick) { togglePick(t.dataset.pick); return; }
-  if (t.dataset.del) {
-    const [tab, name] = t.dataset.del.split("|");
-    state.custom[tab] = state.custom[tab].filter((i) => i.name !== name);
-    state.selected = state.selected.filter((k) => k !== "ai:" + name);
-    store.set("ipCustom", state.custom); store.set("ipSelected", state.selected);
-    render(); return;
-  }
+  if (t.dataset.edit) { openEditor(t.dataset.editTab || state.tab, t.dataset.edit); return; }
+  if (t.dataset.del) { const i = t.dataset.del.indexOf("|"); if (deleteFood(t.dataset.del.slice(0, i), t.dataset.del.slice(i + 1))) render(); return; }
+  if (t.dataset.reset) { const i = t.dataset.reset.indexOf("|"); if (resetFood(t.dataset.reset.slice(0, i), t.dataset.reset.slice(i + 1))) render(); return; }
   switch (t.id) {
+    case "addOwn": openEditor(state.tab, null, state.q.trim()); break;
+    case "addOwnP": openEditor("pressure", null); break;
+    case "addOwnA": openEditor("airfry", null); break;
+    case "cancelEdit": closeEditor(); break;
+    case "deleteItem": if (deleteFood(state.editing.tab, state.editing.key)) { closeEditor(); render(); } break;
+    case "resetItem": if (resetFood(state.editing.tab, state.editing.key)) { closeEditor(); render(); } break;
     case "compareBtn": state.view = "compare"; render(); window.scrollTo(0, 0); break;
     case "back": state.view = "list"; render(); break;
     case "clear":
@@ -363,6 +523,10 @@ document.addEventListener("click", (e) => {
     case "removeKey": localStorage.removeItem("ipKey"); renderSettings(); toast("Key removed"); break;
   }
 });
+
+document.addEventListener("submit", (e) => { if (e.target.id === "editForm") { e.preventDefault(); saveEditor(); } });
+$("#sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") closeEditor(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.editing) closeEditor(); });
 
 $("#q").addEventListener("input", (e) => { state.q = e.target.value; state.aiResult = null; state.aiError = ""; renderList(); });
 
