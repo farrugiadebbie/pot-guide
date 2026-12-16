@@ -63,6 +63,16 @@
       </div>
     </div>
     <div class="panel">
+      <h2>Back up &amp; restore</h2>
+      <p class="small">Save your own foods, edits and selections to a file, e.g. in Files, Google Drive or an email to yourself. Restore it here, or on a new phone, if anything gets lost. Your API key isn't included.</p>
+      <div class="row">
+        <button class="btn" id="backupBtn">⬇️ Back up</button>
+        <button class="btn ghost" id="restoreBtn">⬆️ Restore</button>
+      </div>
+      <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+      <p id="backupStatus" class="small"></p>
+    </div>
+    <div class="panel">
       <h2>Good to know</h2>
       <ul class="tips">
         <li>Pressure times are minutes at HIGH pressure once the pot is up to pressure. Allow 5–15 min to build pressure plus release time.</li>

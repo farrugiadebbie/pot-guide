@@ -226,6 +226,7 @@ function renderSettings() {
     }
   }
   $("#saved").innerHTML = rows.join("") || `<p class="small">Foods you add, save from Claude or change appear here.</p>`;
+  renderBackupStatus();
 }
 
 /* ---------- edit / add form ---------- */
@@ -484,6 +485,69 @@ function saveAi() {
   render(); toast("Saved to your guide");
 }
 
+/* ---------- backup & restore ---------- */
+
+const countOf = (d) => {
+  const own = d.custom.pressure.length + d.custom.airfry.length;
+  const edits = Object.keys(d.edits.pressure).length + Object.keys(d.edits.airfry).length;
+  return `${own} food${own === 1 ? "" : "s"} of your own and ${edits} edit${edits === 1 ? "" : "s"}`;
+};
+
+async function backup() {
+  const data = { app: "pot-guide", version: 1, exported: new Date().toISOString(),
+    custom: state.custom, edits: state.edits, selected: state.selected, cmp: state.cmp };
+  const name = `pot-guide-backup-${data.exported.slice(0, 10)}.json`;
+  const file = new File([JSON.stringify(data, null, 2)], name, { type: "application/json" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Pot Guide backup" });
+    } else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(file); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    store.set("ipLastBackup", data.exported);
+    renderBackupStatus(); toast("Backup saved");
+  } catch (e) {
+    if (e?.name !== "AbortError") toast("Couldn't save the backup");
+  }
+}
+
+// Accept only the shape a backup has; anything else is ignored.
+function cleanBackup(raw) {
+  if (!raw || raw.app !== "pot-guide" || typeof raw.custom !== "object" || typeof raw.edits !== "object") return null;
+  const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+  const fixOpts = (it, tab) => (tab !== "pressure" ? it : { ...it, opts: (Array.isArray(it.opts) ? it.opts : [])
+    .filter((o) => isObj(o) && Number.isFinite(o.min) && Number.isFinite(o.max)).map((o) => ({ label: String(o.label ?? ""), min: o.min, max: o.max })) });
+  const out = { custom: { pressure: [], airfry: [] }, edits: { pressure: {}, airfry: {} }, selected: [], cmp: {} };
+  for (const tab of ["pressure", "airfry"]) {
+    const list = Array.isArray(raw.custom?.[tab]) ? raw.custom[tab] : [];
+    out.custom[tab] = list.filter((i) => isObj(i) && typeof i.name === "string" && i.name.trim())
+      .map((i) => fixOpts({ ...i, id: typeof i.id === "string" ? i.id : "c:" + i.name }, tab));
+    const ed = isObj(raw.edits?.[tab]) ? raw.edits[tab] : {};
+    for (const [k, v] of Object.entries(ed)) if (BUILTIN[tab].some((b) => b.name === k) && isObj(v) && typeof v.name === "string") out.edits[tab][k] = fixOpts(v, tab);
+  }
+  if (Array.isArray(raw.selected)) out.selected = raw.selected.filter((k) => typeof k === "string");
+  if (isObj(raw.cmp)) out.cmp = raw.cmp;
+  return out;
+}
+
+async function restore(file) {
+  let data;
+  try { data = cleanBackup(JSON.parse(await file.text())); } catch { data = null; }
+  if (!data) { toast("That file isn't a Pot Guide backup"); return; }
+  if (!confirm(`Restore ${countOf(data)} from this backup?\n\nThis replaces the foods and edits on this phone now (${countOf(state)}).`)) return;
+  Object.assign(state, data);
+  saveCustom(); saveEdits(); store.set("ipSelected", state.selected); store.set("ipCmp", state.cmp);
+  render(); toast("Backup restored");
+}
+
+function renderBackupStatus() {
+  const last = store.get("ipLastBackup", "");
+  $("#backupStatus").textContent = `On this phone: ${countOf(state)}.` + (last ? ` Last backup ${new Date(last).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.` : " Not backed up yet.");
+}
+
 /* ---------- events ---------- */
 
 document.addEventListener("click", (e) => {
@@ -497,6 +561,8 @@ document.addEventListener("click", (e) => {
   if (t.dataset.del) { const i = t.dataset.del.indexOf("|"); if (deleteFood(t.dataset.del.slice(0, i), t.dataset.del.slice(i + 1))) render(); return; }
   if (t.dataset.reset) { const i = t.dataset.reset.indexOf("|"); if (resetFood(t.dataset.reset.slice(0, i), t.dataset.reset.slice(i + 1))) render(); return; }
   switch (t.id) {
+    case "backupBtn": backup(); break;
+    case "restoreBtn": $("#restoreFile").click(); break;
     case "addOwn": openEditor(state.tab, null, state.q.trim()); break;
     case "addOwnP": openEditor("pressure", null); break;
     case "addOwnA": openEditor("airfry", null); break;
@@ -524,6 +590,7 @@ document.addEventListener("click", (e) => {
   }
 });
 
+$("#restoreFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) restore(f); });
 document.addEventListener("submit", (e) => { if (e.target.id === "editForm") { e.preventDefault(); saveEditor(); } });
 $("#sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") closeEditor(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.editing) closeEditor(); });
