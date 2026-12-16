@@ -1,12 +1,12 @@
-{
+﻿{
   "name": "Pot Guide – Instant Pot Duo Crisp",
   "short_name": "Pot Guide",
   "description": "Pressure cook and air fry settings for the Instant Pot Duo Crisp with Ultimate Lid.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#faf7f4",
-  "theme_color": "#b4321e",
+  "background_color": "#fff4ef",
+  "theme_color": "#ff8fab",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },

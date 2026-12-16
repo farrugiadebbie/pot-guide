@@ -5,16 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pot Guide</title>
 <meta name="description" content="Pressure cook and air fry settings for the Instant Pot Duo Crisp with Ultimate Lid.">
-<meta name="theme-color" content="#b4321e">
+<meta name="theme-color" content="#fff4ef">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pot Guide">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
+  <div class="brand"><span class="brand-pot" aria-hidden="true">🍲</span> Pot Guide</div>
   <h1 id="title">Pressure cook</h1>
   <div class="search">
     <input id="q" type="search" placeholder="Search foods…" autocomplete="off" aria-label="Search foods">
@@ -68,12 +72,15 @@
   </section>
 </main>
 
-<button id="compareBtn" class="fab" hidden>Compare <span id="count">0</span></button>
+<div id="selBar" class="selbar" hidden>
+  <button id="clearSel" class="pill-btn ghost" aria-label="Deselect all foods">✕ Clear</button>
+  <button id="compareBtn" class="pill-btn">Compare <span id="count">0</span></button>
+</div>
 
 <nav class="tabs" aria-label="Sections">
-  <button data-tab="pressure" class="on"><span class="ico">⏲</span>Pressure</button>
-  <button data-tab="airfry"><span class="ico">♨</span>Air fry</button>
-  <button data-tab="settings"><span class="ico">⚙</span>Settings</button>
+  <button data-tab="pressure" class="on"><span class="ico" aria-hidden="true">🍲</span>Pressure</button>
+  <button data-tab="airfry"><span class="ico" aria-hidden="true">🍟</span>Air fry</button>
+  <button data-tab="settings"><span class="ico" aria-hidden="true">⚙️</span>Settings</button>
 </nav>
 
 <div id="toast" class="toast" hidden></div>

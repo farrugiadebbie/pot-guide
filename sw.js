@@ -1,5 +1,5 @@
-// Offline support: cache the app shell, serve it when there's no connection.
-const CACHE = "pot-guide-v1";
+﻿// Offline support: cache the app shell, serve it when there's no connection.
+const CACHE = "pot-guide-v2";
 const SHELL = ["./", "index.html", "style.css", "app.js", "data.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

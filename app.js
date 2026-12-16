@@ -25,11 +25,19 @@ const state = {
 const keyOf = (it) => (it.ai ? "ai:" : "") + it.name;
 const items = (tab) => (tab === "pressure" ? [...PRESSURE, ...state.custom.pressure] : [...AIRFRY, ...state.custom.airfry]);
 
+const EMOJI = { Poultry: "🍗", Beef: "🥩", Pork: "🥓", Lamb: "🐑", Eggs: "🥚", "Rice & grains": "🍚", "Beans & lentils": "🫘",
+  Vegetables: "🥕", Seafood: "🦐", Meat: "🍖", Potatoes: "🥔", "Snacks & bakes": "🧁" };
+const emoji = (cat) => EMOJI[cat] || "🍽️";
+const tint = (cat) => "t" + ([...String(cat)].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 6);
+const pressureOf = (it) => it.pressure || "High";
+const pressureLabel = (it) => (pressureOf(it) === "Steam" ? "Steam program" : pressureOf(it).toUpperCase() + " pressure");
+
 function timeText(it) {
   if (!it.opts || !it.opts.length) return it.timeText || "—";
   const parts = it.opts.map((o) => `${o.label ? o.label + ": " : ""}${o.min === o.max ? o.min : o.min + "–" + o.max} min`);
   return parts.join(" / ") + (it.per450 ? " per 450 g" : "");
 }
+const shortTime = (it) => timeText(it) + (it.opts?.length && pressureOf(it) !== "High" ? ` · ${pressureOf(it) === "Steam" ? "Steam" : "LOW"}` : "");
 
 function toast(msg) {
   const t = $("#toast");
@@ -42,12 +50,14 @@ function toast(msg) {
 function renderChips() {
   const cats = ["All", ...new Set(items(state.tab).map((i) => i.cat))];
   if (!cats.includes(state.cat)) state.cat = "All";
-  $("#chips").innerHTML = cats.map((c) => `<button class="chip${c === state.cat ? " on" : ""}" data-cat="${esc(c)}">${esc(c)}</button>`).join("");
+  const bar = $("#chips"), scroll = bar.scrollLeft;
+  bar.innerHTML = cats.map((c) => `<button class="chip${c === state.cat ? " on" : ""}" data-cat="${esc(c)}">${esc(c)}</button>`).join("");
+  bar.scrollLeft = scroll;
 }
 
 function detailsHTML(it, tab) {
   const rows = tab === "pressure"
-    ? [["Time (HIGH)", timeText(it)], ["Release", it.release], ["Liquid", it.liquid], ["Safe temp", it.temp], ["Notes", it.notes], ["Source", it.source]]
+    ? [["Setting", it.opts?.length ? pressureLabel(it) : ""], ["Time", timeText(it)], ["Release", it.release], ["Liquid", it.liquid], ["Safe temp", it.temp], ["Notes", it.notes], ["Source", it.source]]
     : [["Program", it.prog], ["Temp", it.c + "°C"], ["Time", it.time], ["Turn / shake", it.turn], ["Safe temp", it.temp], ["Notes", it.notes], ["Source", it.source]];
   return `<dl class="details">${rows.filter(([, v]) => v && v !== "—").map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
 }
@@ -58,12 +68,13 @@ function cardHTML(it, tab) {
   const sel = tab === "pressure" && state.selected.includes(k);
   const badge = it.ai ? `<span class="badge">AI</span>` : "";
   const sum = tab === "pressure"
-    ? `<span class="big">${esc(timeText(it))}</span> · ${esc(it.release)}`
+    ? `<span class="big">${esc(shortTime(it))}</span> · ${esc(it.release)}`
     : `${esc(it.prog)} · <span class="big">${esc(it.c)}°C</span> · <span class="big">${esc(it.time)}</span>`;
   const pick = tab === "pressure" && it.opts && it.opts.length
     ? `<button class="pick" data-pick="${esc(k)}" aria-label="${sel ? "Remove from" : "Add to"} comparison">${sel ? "✓" : "+"}</button>` : "";
   return `<li class="card${sel ? " sel" : ""}">
     <div class="card-head">
+      <span class="bubble ${tint(it.cat)}" aria-hidden="true">${emoji(it.cat)}</span>
       <button class="card-main" data-open="${esc(tab + k)}" aria-expanded="${open}">
         <div class="name">${esc(it.name)}${badge}</div><div class="sum">${sum}</div>
       </button>${pick}
@@ -118,7 +129,12 @@ function renderCompare() {
   const sel = state.selected.map((k) => all.find((i) => keyOf(i) === k)).filter(Boolean);
   if (!sel.length) { $("#compare").innerHTML = `<p class="empty">Tap + on foods in the Pressure tab to compare them here.</p>`; return; }
 
-  const rows = sel.map((it) => ({ it, ...minutes(it) })).sort((a, b) => b.hi - a.hi);
+  const allRows = sel.map((it) => ({ it, ...minutes(it) })).sort((a, b) => b.hi - a.hi);
+  // Plan one cook at a single setting (HIGH if anything needs it); other settings are cooked separately.
+  const levels = [...new Set(allRows.map((r) => pressureOf(r.it)))];
+  const level = levels.includes("High") ? "High" : levels[0];
+  const rows = allRows.filter((r) => pressureOf(r.it) === level);
+  const apart = allRows.filter((r) => pressureOf(r.it) !== level);
   const T = rows[0].hi;
 
   // Group by when each food goes in (offset from start), longest first.
@@ -129,11 +145,12 @@ function renderCompare() {
     g ? g.items.push(r) : groups.push({ off, items: [r] });
   }
   groups.sort((a, b) => a.off - b.off);
+  const how = level === "Steam" ? "use the Steam program" : `pressure cook on ${level.toUpperCase()}`;
   const steps = groups.map((g, i) => {
     const dur = (groups[i + 1]?.off ?? T) - g.off;
     const names = g.items.map((r) => r.it.name).join(", ");
     return i === 0
-      ? `Put in <b>${esc(names)}</b>. Seal and pressure cook on HIGH for <b>${dur} min</b>.`
+      ? `Put in <b>${esc(names)}</b>. Seal and ${how} for <b>${dur} min</b>.`
       : `Quick release, add <b>${esc(names)}</b>, re-seal and pressure cook for <b>${dur} min</b> more.`;
   });
   const nat = rows.some((r) => /^natural/i.test(r.it.release));
@@ -145,13 +162,15 @@ function renderCompare() {
   steps.push(esc(finish));
 
   const summary = `<div class="cmp-summary">
-    <h2>Cooking together: ${T} min at HIGH</h2>
+    <h2>Cooking together: ${T} min${level === "Steam" ? " on Steam" : ` at ${level.toUpperCase()}`}</h2>
+    ${apart.length ? `<p class="note">Cook separately: ${apart.map((r) => `<b>${esc(r.it.name)}</b> (${pressureOf(r.it) === "Steam" ? "Steam" : "LOW"}, ${r.lo === r.hi ? r.hi : r.lo + "–" + r.hi} min)`).join(", ")}. ${level === "High" ? "HIGH pressure would overcook them." : ""}</p>` : ""}
     <p>${groups.length > 1 ? `Staged plan, so nothing overcooks. Each re-seal takes a few minutes to come back to pressure, and earlier foods keep cooking meanwhile.` : "Everything takes the same time, so it can all go in together."}</p>
     <ol class="plan">${steps.map((s, i) => `<li data-n="${i + 1}">${s}</li>`).join("")}</ol>
     <p class="small">Use at least 375 ml thin liquid (500 ml in the 8 L pot). Use the trivet or steamer basket to keep foods apart. If you'd rather not stage it, cook everything for ${T} min, but the shorter-time foods will be very soft.</p>
   </div>`;
 
-  const cards = rows.map(({ it, lo, hi }) => {
+  const cards = allRows.map(({ it, lo, hi }) => {
+    const inPlan = pressureOf(it) === level;
     const k = keyOf(it);
     const { opt, grams } = cmpFor(it);
     const optSel = it.opts.length > 1
@@ -159,11 +178,11 @@ function renderCompare() {
     const weight = it.per450
       ? `<label>Weight <input type="number" inputmode="numeric" min="100" step="50" value="${grams}" data-grams="${esc(k)}"> g</label>` : "";
     return `<div class="cmp-card">
-      <div class="cmp-top"><div class="name">${esc(it.name)}${it.ai ? `<span class="badge">AI</span>` : ""}</div>
-      <div class="cmp-time">${lo === hi ? hi : lo + "–" + hi} min</div></div>
+      <div class="cmp-top"><div class="name"><span class="bubble sm ${tint(it.cat)}" aria-hidden="true">${emoji(it.cat)}</span>${esc(it.name)}${it.ai ? `<span class="badge">AI</span>` : ""}</div>
+      <div class="cmp-time">${lo === hi ? hi : lo + "–" + hi} min${pressureOf(it) !== "High" ? `<small>${pressureOf(it) === "Steam" ? "Steam" : "LOW"}</small>` : ""}</div></div>
       ${optSel || weight ? `<div class="cmp-ctrl">${optSel}${weight}</div>` : ""}
       ${detailsHTML(it, "pressure")}
-      ${groups.length > 1 ? `<div class="small">Goes in at minute ${T - hi} of ${T}.</div>` : ""}
+      ${!inPlan ? `<div class="small">Cook this one separately.</div>` : groups.length > 1 ? `<div class="small">Goes in at minute ${T - hi} of ${T}.</div>` : ""}
       <button class="remove" data-pick="${esc(k)}">Remove</button>
     </div>`;
   }).join("");
@@ -196,7 +215,7 @@ function render() {
   $("#chips").hidden = !showList;
   const n = state.selected.length;
   $("#count").textContent = n;
-  $("#compareBtn").hidden = !(state.tab === "pressure" && state.view === "list" && n > 0);
+  $("#selBar").hidden = !(state.tab === "pressure" && state.view === "list" && n > 0);
   if (showList) { renderChips(); renderList(); }
   if (state.view === "compare") renderCompare();
   if (state.tab === "settings") renderSettings();
@@ -214,9 +233,10 @@ function togglePick(k) {
 
 const PRESSURE_SCHEMA = {
   type: "object", additionalProperties: false,
-  required: ["is_food", "name", "category", "min_minutes", "max_minutes", "per_450g", "release", "liquid", "safe_temp", "notes", "basis"],
+  required: ["is_food", "name", "category", "pressure_level", "min_minutes", "max_minutes", "per_450g", "release", "liquid", "safe_temp", "notes", "basis"],
   properties: {
     is_food: { type: "boolean", description: "false if the request is not a food that can be pressure cooked" },
+    pressure_level: { type: "string", enum: ["High", "Low", "Steam"], description: "High pressure (most foods), Low pressure (delicate foods such as soft eggs), or the Steam program" },
     name: { type: "string" },
     category: { type: "string", description: "One of: Poultry, Beef, Pork, Lamb, Eggs, Rice & grains, Beans & lentils, Vegetables, Seafood, Other" },
     min_minutes: { type: "integer" }, max_minutes: { type: "integer" },
@@ -247,7 +267,7 @@ const AIRFRY_SCHEMA = {
 
 const SYSTEM = `You give cooking settings for an Instant Pot Duo Crisp with Ultimate Lid (6.5 L or 8 L), which pressure cooks and air fries (programs: Air Fry, Roast, Bake, Broil, Dehydrate; max 205°C).
 Use metric units only (°C, ml, g). Base figures on Instant Pot's official cooking time tables and air fryer timetables where they cover the food; otherwise use well-established pressure-cooking or air-frying guidance, and say so in "basis".
-Pressure times are minutes at HIGH pressure after the pot reaches pressure. Safe internal temperatures follow USDA/UK FSA guidance (poultry 74°C, mince 71°C, whole cuts and fish 63°C).
+Pressure times are minutes at the given pressure level after the pot reaches pressure (HIGH unless the food needs LOW or the Steam program). Safe internal temperatures follow USDA/UK FSA guidance (poultry 74°C, mince 71°C, whole cuts and fish 63°C).
 Be conservative with food safety. If the request is not a food, set is_food to false.`;
 
 async function askClaude() {
@@ -281,7 +301,7 @@ async function askClaude() {
     if (!d.is_food) throw new Error(`“${food}” doesn't look like something to ${tab === "pressure" ? "pressure cook" : "air fry"}.`);
     const base = { name: d.name, cat: d.category || "Other", temp: d.safe_temp, notes: d.notes, source: "AI-suggested (Claude): " + d.basis, ai: true };
     const item = tab === "pressure"
-      ? { ...base, opts: [{ label: "", min: Math.min(d.min_minutes, d.max_minutes), max: Math.max(d.min_minutes, d.max_minutes) }], per450: !!d.per_450g, release: d.release, liquid: d.liquid }
+      ? { ...base, opts: [{ label: "", min: Math.min(d.min_minutes, d.max_minutes), max: Math.max(d.min_minutes, d.max_minutes) }], per450: !!d.per_450g, pressure: d.pressure_level || "High", release: d.release, liquid: d.liquid }
       : { ...base, prog: d.program, c: Math.min(205, d.temp_c), time: d.time, turn: d.turn };
     state.aiResult = { tab, item };
     state.open.add(tab + keyOf(item));
@@ -325,7 +345,13 @@ document.addEventListener("click", (e) => {
   switch (t.id) {
     case "compareBtn": state.view = "compare"; render(); window.scrollTo(0, 0); break;
     case "back": state.view = "list"; render(); break;
-    case "clear": state.selected = []; store.set("ipSelected", []); state.view = "list"; render(); break;
+    case "clear":
+    case "clearSel": {
+      const n = state.selected.length;
+      state.selected = []; store.set("ipSelected", []); state.view = "list"; render();
+      if (n) toast(`Cleared ${n} selection${n > 1 ? "s" : ""}`);
+      break;
+    }
     case "askBtn": askClaude(); break;
     case "saveAi": saveAi(); break;
     case "dropAi": state.aiResult = null; render(); break;
